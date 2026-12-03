@@ -1,0 +1,3 @@
+run pip install "django-phonenumber-field[phonenumberslite]"
+
+add  "phonenumber_field", to installed apps in settings.py

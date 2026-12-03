@@ -1,0 +1,21 @@
+# File: mini_insta/urls.py
+# Author: Ricky Cui (rcui1@bu.edu), 9/26/2026
+# Description: all the URLs that are part of this app
+
+from django.urls import path
+from django.conf.urls.static import static
+from django.conf import settings
+from django.contrib.auth import views as auth_views
+from .views import *
+
+
+
+urlpatterns = [
+    path('', ProfileListView.as_view(), name=""),
+
+
+
+    
+    
+]
+urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
