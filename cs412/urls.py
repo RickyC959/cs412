@@ -1,3 +1,7 @@
+# File: cs412/urls.py
+# Author: Ricky Cui (rcui1@bu.edu), 9/26/2026
+# Description: Root URL configuration routing project apps and media files.
+
 """
 URL configuration for cs412 project.
 
