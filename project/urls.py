@@ -1,6 +1,6 @@
 # File: project/urls.py
 # Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-# Description: URL routing for NeighborTool Hub views, rental actions, reviews, and authentication.
+# Description: all the URLs that are part of this app
 
 from django.contrib.auth import views as auth_views
 from django.urls import path
@@ -15,7 +15,7 @@ urlpatterns = [
     path("tools/<int:pk>/edit/", views.ToolUpdateView.as_view(), name="tool_update"),
     path("tools/<int:pk>/delete/", views.ToolDeleteView.as_view(), name="tool_delete"),
     path("tools/<int:tool_pk>/rent/", views.create_rental, name="create_rental"),
-    # Keep specific /review/ route above generic /<str:action>/ so "review" is not matched as an action.
+    # put /review/ before /<str:action>/ so "review" doesnt get matched as an action
     path("rentals/<int:rental_pk>/review/", views.create_review, name="create_review"),
     path("rentals/<int:pk>/<str:action>/", views.update_rental_status, name="update_rental_status"),
     path("profile/", views.MemberDetailView.as_view(), name="my_profile"),

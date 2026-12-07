@@ -1,6 +1,6 @@
 # File: project/tests.py
 # Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-# Description: Unit and integration tests for models, rental workflow, filters, permissions, and reports.
+# Description: tests for models, rental workflow, filters, and report view
 
 from datetime import date, timedelta
 from django.contrib.auth.models import User

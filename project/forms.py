@@ -1,6 +1,6 @@
 # File: project/forms.py
 # Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-# Description: Forms for member profiles, tool listings, rental requests, and reviews.
+# Description: all the forms that are part of this app
 
 from django import forms
 from .models import Member, Rental, Review, Tool

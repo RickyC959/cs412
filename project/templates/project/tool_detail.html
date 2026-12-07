@@ -118,7 +118,7 @@
         if (!startInput.value || !endInput.value) return;
         const start = new Date(startInput.value + "T00:00:00");
         const end = new Date(endInput.value + "T00:00:00");
-        // Add 1 to convert date difference (ms / ms_per_day) into an inclusive day count.
+        // +1 so same-day rentals count as 1 day
         const diffDays = Math.round((end - start) / 86400000) + 1;
         if (diffDays <= 0) {
           previewEl.textContent = "End date must be on or after start date.";

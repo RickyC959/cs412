@@ -1,6 +1,6 @@
 # File: project/views.py
 # Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-# Description: Views for NeighborTool Hub list/detail pages, user authentication, and tool/member CRUD.
+# Description: all the views that are part of this app
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -34,13 +34,14 @@ class ToolListView(ListView):
     context_object_name = "tools"
 
     def get_queryset(self):
-        '''Filter Tool records for `self` using optional GET query parameters.'''
-        # Use distinct=True on review_total so multiple rentals do not inflate review counts.
+        '''Return tools for self filtered by the search and filter params.'''
+        # distinct=True so multiple rentals on a tool dont inflate review counts
         qs = Tool.objects.select_related("owner").annotate(
             avg_rating=Avg("rentals__reviews__rating"),
             review_total=Count("rentals__reviews", distinct=True),
         ).order_by("-is_available", "name")
 
+        # grab filter values from query params
         q = self.request.GET.get("q", "").strip()
         category = self.request.GET.get("category", "").strip()
         condition = self.request.GET.get("condition", "").strip()
@@ -70,7 +71,7 @@ class ToolListView(ListView):
         return qs
 
     def get_context_data(self, **kwargs):
-        '''Add filter dropdown options and retained GET filter values to `**kwargs`.'''
+        '''Provide dropdown choices and current filters in context (**kwargs).'''
         context = super().get_context_data(**kwargs)
         context["categories"] = Tool.Category.choices
         context["conditions"] = Tool.Condition.choices
@@ -100,11 +101,11 @@ class ToolDetailView(DetailView):
     context_object_name = "tool"
 
     def get_object(self):
-        '''Fetch the Tool matching `self.kwargs["pk"]`.'''
+        '''Get the tool matching self.kwargs["pk"].'''
         return get_object_or_404(Tool.objects.select_related("owner"), pk=self.kwargs["pk"])
 
     def get_context_data(self, **kwargs):
-        '''Add booked dates, reviews, average rating, ownership flag, and rental form to `**kwargs`.'''
+        '''Add booked dates, reviews, rating, owner check, and rental form to context (**kwargs).'''
         context = super().get_context_data(**kwargs)
         tool = self.object
         member = (
@@ -134,21 +135,21 @@ class ToolCreateView(LoginRequiredMixin, CreateView):
     template_name = "project/tool_form.html"
 
     def get_login_url(self):
-        '''Return the login URL for `self` when an unauthenticated user visits.'''
+        '''Return the login URL for self.'''
         return reverse("project:login")
 
     def get_success_url(self):
-        '''Redirect to the newly created Tool detail page (`self.object`).'''
+        '''Redirect to the new tool detail page (self.object).'''
         return reverse("project:tool_detail", kwargs={"pk": self.object.pk})
 
     def form_valid(self, form):
-        '''Assign the logged-in Member as `form.instance.owner` before saving `form`.'''
+        '''Set logged-in member as owner on form before saving.'''
         form.instance.owner = Member.objects.get(user=self.request.user)
         messages.success(self.request, f'Tool "{form.instance.name}" listed!')
         return super().form_valid(form)
 
     def get_context_data(self, **kwargs):
-        '''Include heading and button labels alongside `**kwargs`.'''
+        '''Pass page title and button text along with **kwargs.'''
         context = super().get_context_data(**kwargs)
         context["page_title"] = "List a New Tool"
         context["submit_label"] = "Publish Tool"
@@ -163,11 +164,11 @@ class ToolUpdateView(LoginRequiredMixin, UpdateView):
     template_name = "project/tool_form.html"
 
     def get_login_url(self):
-        '''Return the login URL for `self`.'''
+        '''Return the login URL for self.'''
         return reverse("project:login")
 
     def dispatch(self, request, *args, **kwargs):
-        '''Verify `request.user` owns the target Tool before dispatching `*args`, `**kwargs`.'''
+        '''Check that request.user owns this tool before running *args and **kwargs.'''
         if request.user.is_authenticated:
             tool = self.get_object()
             if tool.owner.user != request.user:
@@ -175,11 +176,11 @@ class ToolUpdateView(LoginRequiredMixin, UpdateView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
-        '''Redirect back to the updated Tool detail page (`self.object`).'''
+        '''Redirect back to the tool detail page (self.object).'''
         return reverse("project:tool_detail", kwargs={"pk": self.object.pk})
 
     def get_context_data(self, **kwargs):
-        '''Include edit heading and submit button labels alongside `**kwargs`.'''
+        '''Pass edit heading and submit button label along with **kwargs.'''
         context = super().get_context_data(**kwargs)
         context["page_title"] = f"Edit {self.object.name}"
         context["submit_label"] = "Save Changes"
@@ -193,11 +194,11 @@ class ToolDeleteView(LoginRequiredMixin, DeleteView):
     template_name = "project/tool_confirm_delete.html"
 
     def get_login_url(self):
-        '''Return the login URL for `self`.'''
+        '''Return the login URL for self.'''
         return reverse("project:login")
 
     def dispatch(self, request, *args, **kwargs):
-        '''Verify `request.user` owns the target Tool before dispatching `*args`, `**kwargs`.'''
+        '''Check that request.user owns this tool before running *args and **kwargs.'''
         if request.user.is_authenticated:
             tool = self.get_object()
             if tool.owner.user != request.user:
@@ -205,7 +206,7 @@ class ToolDeleteView(LoginRequiredMixin, DeleteView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
-        '''Redirect to the Member dashboard after deleting `self.object`.'''
+        '''Redirect to the dashboard after deleting self.object.'''
         return reverse("project:dashboard")
 
 
@@ -217,19 +218,19 @@ class MemberDetailView(DetailView):
     context_object_name = "member"
 
     def dispatch(self, request, *args, **kwargs):
-        '''Redirect anonymous `request` visitors accessing /profile/ without a pk to login.'''
+        '''Send unauthenticated visitors on /profile/ to login before running *args and **kwargs.'''
         if "pk" not in kwargs and not request.user.is_authenticated:
             return redirect(f"{reverse('project:login')}?next={request.path}")
         return super().dispatch(request, *args, **kwargs)
 
     def get_object(self):
-        '''Return the Member matching `self.kwargs["pk"]`, or the logged-in user's Member.'''
+        '''Return member for self.kwargs["pk"], or the logged-in user's member.'''
         if "pk" in self.kwargs:
             return get_object_or_404(Member, pk=self.kwargs["pk"])
         return get_object_or_404(Member, user=self.request.user)
 
     def get_context_data(self, **kwargs):
-        '''Add owned tools, received reviews, and `is_self` flag to `**kwargs`.'''
+        '''Add owned tools, reviews, and is_self flag to **kwargs.'''
         context = super().get_context_data(**kwargs)
         member = self.object
         context["tools"] = member.tools.order_by("-is_available", "name")
@@ -248,15 +249,15 @@ class UpdateMemberView(LoginRequiredMixin, UpdateView):
     template_name = "project/member_form.html"
 
     def get_login_url(self):
-        '''Return the login URL for `self`.'''
+        '''Return the login URL for self.'''
         return reverse("project:login")
 
     def get_object(self):
-        '''Return the Member associated with `self.request.user`.'''
+        '''Get the member linked to self.request.user.'''
         return Member.objects.get(user=self.request.user)
 
     def get_success_url(self):
-        '''Redirect to the updated Member profile page (`self.object`).'''
+        '''Redirect back to the member profile page (self.object).'''
         return reverse("project:member_detail", kwargs={"pk": self.object.pk})
 
 
@@ -268,21 +269,21 @@ class CreateMemberView(CreateView):
     form_class = CreateMemberForm
 
     def get_success_url(self):
-        '''Redirect to the new Member profile page (`self.object`).'''
+        '''Redirect to the new member profile page (self.object).'''
         return reverse("project:member_detail", kwargs={"pk": self.object.pk})
 
     def get_context_data(self, **kwargs):
-        '''Include `UserCreationForm` alongside the Member `form` in `**kwargs`.'''
+        '''Add UserCreationForm to **kwargs alongside the member form.'''
         context = super().get_context_data(**kwargs)
         if "user_form" not in context:
             context["user_form"] = UserCreationForm()
         return context
 
     def form_valid(self, form):
-        '''Validate `UserCreationForm`, create User + Member atomically, log in, and save `form`.'''
+        '''Validate UserCreationForm, save User + Member together, log in, and save form.'''
         user_form = UserCreationForm(self.request.POST)
         if user_form.is_valid():
-            # Wrap User + Member creation in an atomic block so partial accounts cannot persist.
+            # save user and member together so we dont end up with half-created accounts
             with transaction.atomic():
                 user = user_form.save()
                 login(
@@ -303,11 +304,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
     template_name = "project/dashboard.html"
 
     def get_login_url(self):
-        '''Return the login URL for `self`.'''
+        '''Return the login URL for self.'''
         return reverse("project:login")
 
     def get_context_data(self, **kwargs):
-        '''Gather owned tools, incoming/outgoing rentals, review status, and totals into `**kwargs`.'''
+        '''Get owned tools, incoming/outgoing rentals, and totals for **kwargs.'''
         context = super().get_context_data(**kwargs)
         member = Member.objects.get(user=self.request.user)
         incoming = Rental.objects.filter(tool__owner=member).select_related(
@@ -316,7 +317,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         outgoing = Rental.objects.filter(borrower=member).select_related(
             "tool", "tool__owner"
         ).order_by("-pk")
-        # Include approved/active/returned (exclude pending/cancelled) when computing committed totals.
+        # only count approved/active/returned rentals toward earnings and spend
         confirmed = [Rental.Status.APPROVED, Rental.Status.ACTIVE, Rental.Status.RETURNED]
 
         context["member"] = member
@@ -343,10 +344,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 @login_required(login_url=reverse_lazy("project:login"))
 @require_POST
 def create_rental(request, tool_pk):
-    '''Handle POST `request` to submit a pending Rental for Tool `tool_pk` after validation.'''
+    '''Submit a pending rental request on POST request for tool tool_pk.'''
     member = Member.objects.get(user=request.user)
     tool = get_object_or_404(Tool.objects.select_related("owner"), pk=tool_pk)
-    # Pre-bind tool and borrower on the unsaved instance so Rental.clean() runs during form.is_valid().
+    # pass unsaved instance with tool + borrower so Rental.clean() runs in is_valid()
     form = CreateRentalForm(request.POST, instance=Rental(tool=tool, borrower=member))
 
     if form.is_valid():
@@ -378,19 +379,19 @@ def create_rental(request, tool_pk):
 @login_required(login_url=reverse_lazy("project:login"))
 @require_POST
 def update_rental_status(request, pk, action):
-    '''Transition Rental `pk` according to `action` when requested by an authorized `request.user`.'''
+    '''Update rental pk to a new status for action if request.user is allowed.'''
     member = Member.objects.get(user=request.user)
     rental = get_object_or_404(
         Rental.objects.select_related("tool", "tool__owner", "borrower"), pk=pk
     )
 
-    # Enforce role-based permissions: only owners manage fulfillment; only borrowers cancel.
+    # only tool owner can approve/decline/activate/return; only borrower can cancel
     if action in ("approve", "decline", "activate", "return") and rental.tool.owner != member:
         return HttpResponseForbidden("Only the tool owner can perform this action.")
     if action == "cancel" and rental.borrower != member:
         return HttpResponseForbidden("Only the borrower can cancel this request.")
 
-    # Allowed (source_statuses, target_status) state transitions.
+    # allowed transitions: action -> (valid starting statuses, new status)
     transitions = {
         "approve": ((Rental.Status.PENDING,), Rental.Status.APPROVED),
         "decline": ((Rental.Status.PENDING,), Rental.Status.CANCELLED),
@@ -407,7 +408,7 @@ def update_rental_status(request, pk, action):
         messages.error(request, f"Cannot {action} a rental with status {rental.status}.")
         return redirect("project:dashboard")
 
-    # Re-check conflicts at approval time in case another pending request was approved first.
+    # check for conflicts again on approve in case another request got approved first
     if action == "approve" and (
         not rental.tool.is_available
         or rental.tool.has_date_conflict(rental.start_date, rental.end_date, exclude_rental_pk=rental.pk)
@@ -425,7 +426,7 @@ def update_rental_status(request, pk, action):
 
 @login_required(login_url=reverse_lazy("project:login"))
 def create_review(request, rental_pk):
-    '''Allow the borrower on returned Rental `rental_pk` to view or submit a Review via `request`.'''
+    '''Show or submit the review form on request for a returned rental (rental_pk).'''
     member = Member.objects.get(user=request.user)
     rental = get_object_or_404(
         Rental.objects.select_related("tool", "tool__owner", "borrower"), pk=rental_pk
@@ -441,7 +442,7 @@ def create_review(request, rental_pk):
         return redirect("project:tool_detail", pk=rental.tool_id)
 
     if request.method == "POST":
-        # Pre-bind rental and reviewer on instance so Review.clean() runs during form.is_valid().
+        # bind rental and reviewer on instance so Review.clean() validates them
         form = CreateReviewForm(request.POST, instance=Review(rental=rental, reviewer=member))
         if form.is_valid():
             form.save()
@@ -454,12 +455,12 @@ def create_review(request, rental_pk):
 
 
 class TopToolsReportView(TemplateView):
-    '''Analytics report showing top-rated and most-rented tools via Django ORM aggregations.'''
+    '''Report page showing top-rated and most-rented tools.'''
 
     template_name = "project/top_tools_report.html"
 
     def get_context_data(self, **kwargs):
-        '''Compute summary metrics, top-rated tools, and most-rented tools into `**kwargs`.'''
+        '''Calculate summary stats, top-rated tools, and most-rented tools for **kwargs.'''
         context = super().get_context_data(**kwargs)
         category = self.request.GET.get("category", "").strip()
         neighborhood = self.request.GET.get("neighborhood", "").strip()
@@ -471,7 +472,7 @@ class TopToolsReportView(TemplateView):
             base_qs = base_qs.filter(owner__neighborhood__iexact=neighborhood)
 
         confirmed = [Rental.Status.APPROVED, Rental.Status.ACTIVE, Rental.Status.RETURNED]
-        # Use distinct=True on Count aggregations so joining rentals and reviews does not double-count.
+        # distinct=True prevents double counting when joining across both rentals and reviews
         annotated = base_qs.annotate(
             avg_rating=Avg("rentals__reviews__rating"),
             review_count=Count("rentals__reviews", distinct=True),
