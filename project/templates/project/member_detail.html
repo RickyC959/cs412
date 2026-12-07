@@ -1,0 +1,28 @@
+<!-- File: project/templates/project/member_detail.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Basic detail page for a Member and their listed tools. -->
+{% extends "project/base.html" %}
+
+{% block title %}{{ member.full_name }} — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'project:tool_list' %}">&larr; Back to All Tools</a></p>
+
+<div class="card">
+  <h1>{{ member.full_name }}</h1>
+  <p>Neighborhood: {{ member.neighborhood|default:"Boston" }}</p>
+  <p>Joined: {{ member.date_joined }}</p>
+
+  <h2>Tools Offered ({{ tools|length }})</h2>
+  <ul>
+    {% for tool in tools %}
+      <li>
+        <a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a>
+        — {% if tool.is_free %}Free{% else %}${{ tool.daily_rate }}/day{% endif %}
+      </li>
+    {% empty %}
+      <li>No tools listed yet.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

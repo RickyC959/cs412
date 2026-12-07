@@ -53,8 +53,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "dadjokes",
-    "phonenumber_field",
-    "tool_sharing_hub",
+    "project",
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,34 @@
+<!-- File: project/templates/project/tool_list.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Basic list of tools in NeighborTool Hub. -->
+{% extends "project/base.html" %}
+
+{% block title %}All Tools — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<h1>Available &amp; Listed Tools</h1>
+<p class="subtitle">Showing {{ tools|length }} tool{{ tools|length|pluralize }}</p>
+
+<div class="tool-grid">
+  {% for tool in tools %}
+    <article class="card">
+      <h2><a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a></h2>
+      <p>{{ tool.get_category_display }} · {{ tool.get_condition_display }}</p>
+      <p>
+        {% if tool.is_free %}
+          Free to borrow
+        {% else %}
+          ${{ tool.daily_rate }} / day
+        {% endif %}
+      </p>
+      <p>
+        Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
+        {% if tool.owner.neighborhood %} ({{ tool.owner.neighborhood }}){% endif %}
+      </p>
+      <p>Status: {% if tool.is_available %}Available{% else %}Unavailable{% endif %}</p>
+    </article>
+  {% empty %}
+    <p>No tools in the database yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

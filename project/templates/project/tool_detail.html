@@ -1,0 +1,42 @@
+<!-- File: project/templates/project/tool_detail.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Basic detail page for a single Tool. -->
+{% extends "project/base.html" %}
+
+{% block title %}{{ tool.name }} — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'project:tool_list' %}">&larr; Back to All Tools</a></p>
+
+<div class="card">
+  <h1>{{ tool.name }}</h1>
+  <p>{{ tool.get_category_display }} · {{ tool.get_condition_display }}</p>
+  <p>
+    {% if tool.is_free %}
+      <strong>Free to borrow</strong>
+    {% else %}
+      <strong>${{ tool.daily_rate }} / day</strong>
+    {% endif %}
+    · {% if tool.is_available %}Available{% else %}Unavailable{% endif %}
+  </p>
+  <p>
+    Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
+    {% if tool.owner.neighborhood %} ({{ tool.owner.neighborhood }}){% endif %}
+  </p>
+  <p>{{ tool.description|default:"No description provided." }}</p>
+
+  <h2>Reviews ({{ reviews|length }})</h2>
+  {% for review in reviews %}
+    <div class="review-item">
+      <strong>{{ review.rating }}/5</strong> by
+      <a href="{% url 'project:member_detail' review.reviewer.pk %}">{{ review.reviewer.full_name }}</a>
+      ({{ review.date_posted }})
+      {% if review.comment %}
+        <p>{{ review.comment }}</p>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p>No reviews yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
