@@ -4,16 +4,26 @@
 
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
+from django.db.models import Sum
 from django.http import HttpResponseForbidden
-from django.shortcuts import get_object_or_404, redirect
-from django.urls import reverse
-from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, TemplateView, UpdateView
 
-from .forms import CreateMemberForm, CreateToolForm, UpdateMemberForm, UpdateToolForm
-from .models import Member, Review, Tool
+from .forms import (
+    CreateMemberForm,
+    CreateRentalForm,
+    CreateReviewForm,
+    CreateToolForm,
+    UpdateMemberForm,
+    UpdateToolForm,
+)
+from .models import Member, Rental, Review, Tool
 
 
 class ToolListView(ListView):
@@ -40,11 +50,25 @@ class ToolDetailView(DetailView):
         return get_object_or_404(Tool.objects.select_related("owner"), pk=self.kwargs["pk"])
 
     def get_context_data(self, **kwargs):
-        '''Add reviews and ownership check to context (`**kwargs`) for `self.object`.'''
+        '''Add booked dates, reviews, average rating, ownership flag, and rental form to `**kwargs`.'''
         context = super().get_context_data(**kwargs)
+        tool = self.object
+        member = (
+            Member.objects.filter(user=self.request.user).first()
+            if self.request.user.is_authenticated
+            else None
+        )
+        is_owner = member is not None and tool.owner_id == member.pk
+
+        context["booked_rentals"] = tool.rentals.filter(
+            status__in=[Rental.Status.APPROVED, Rental.Status.ACTIVE]
+        ).order_by("start_date")
         context["reviews"] = Review.objects.filter(
-            rental__tool=self.object
+            rental__tool=tool
         ).select_related("reviewer").order_by("-date_posted", "-pk")
+        context["avg_rating"] = tool.average_rating()
+        context["is_owner"] = is_owner
+        context["rental_form"] = CreateRentalForm() if (member and not is_owner) else None
         return context
 
 
@@ -127,8 +151,8 @@ class ToolDeleteView(LoginRequiredMixin, DeleteView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
-        '''Redirect to the tool list after deleting `self.object`.'''
-        return reverse("project:tool_list")
+        '''Redirect to the Member dashboard after deleting `self.object`.'''
+        return reverse("project:dashboard")
 
 
 class MemberDetailView(DetailView):
@@ -217,3 +241,159 @@ class CreateMemberView(CreateView):
         context = self.get_context_data(form=form)
         context["user_form"] = user_form
         return self.render_to_response(context)
+
+
+class DashboardView(LoginRequiredMixin, TemplateView):
+    '''Show a Member's listed tools, incoming rental requests, and outgoing borrowings.'''
+
+    template_name = "project/dashboard.html"
+
+    def get_login_url(self):
+        '''Return the login URL for `self`.'''
+        return reverse("project:login")
+
+    def get_context_data(self, **kwargs):
+        '''Gather owned tools, incoming/outgoing rentals, review status, and totals into `**kwargs`.'''
+        context = super().get_context_data(**kwargs)
+        member = Member.objects.get(user=self.request.user)
+        incoming = Rental.objects.filter(tool__owner=member).select_related(
+            "tool", "borrower"
+        ).order_by("-pk")
+        outgoing = Rental.objects.filter(borrower=member).select_related(
+            "tool", "tool__owner"
+        ).order_by("-pk")
+        # Include approved/active/returned (exclude pending/cancelled) when computing committed totals.
+        confirmed = [Rental.Status.APPROVED, Rental.Status.ACTIVE, Rental.Status.RETURNED]
+
+        context["member"] = member
+        context["my_tools"] = member.tools.order_by("-is_available", "name")
+        context["incoming_rentals"] = incoming
+        context["my_rentals"] = outgoing
+        context["reviewed_rental_ids"] = set(
+            Review.objects.filter(reviewer=member).values_list("rental_id", flat=True)
+        )
+        context["pending_incoming_count"] = incoming.filter(
+            status=Rental.Status.PENDING
+        ).count()
+        context["total_earnings"] = (
+            incoming.filter(status__in=confirmed).aggregate(total=Sum("total_price"))["total"]
+            or 0.0
+        )
+        context["total_spent"] = (
+            outgoing.filter(status__in=confirmed).aggregate(total=Sum("total_price"))["total"]
+            or 0.0
+        )
+        return context
+
+
+@login_required(login_url=reverse_lazy("project:login"))
+@require_POST
+def create_rental(request, tool_pk):
+    '''Handle POST `request` to submit a pending Rental for Tool `tool_pk` after validation.'''
+    member = Member.objects.get(user=request.user)
+    tool = get_object_or_404(Tool.objects.select_related("owner"), pk=tool_pk)
+    # Pre-bind tool and borrower on the unsaved instance so Rental.clean() runs during form.is_valid().
+    form = CreateRentalForm(request.POST, instance=Rental(tool=tool, borrower=member))
+
+    if form.is_valid():
+        rental = form.save()
+        messages.success(
+            request,
+            f'Rental request submitted for "{tool.name}" ({rental.rental_days()} day(s), ${rental.total_price:.2f}).',
+        )
+        return redirect("project:dashboard")
+
+    return render(
+        request,
+        "project/tool_detail.html",
+        {
+            "tool": tool,
+            "booked_rentals": tool.rentals.filter(
+                status__in=[Rental.Status.APPROVED, Rental.Status.ACTIVE]
+            ).order_by("start_date"),
+            "reviews": Review.objects.filter(rental__tool=tool)
+            .select_related("reviewer")
+            .order_by("-date_posted", "-pk"),
+            "avg_rating": tool.average_rating(),
+            "is_owner": tool.owner_id == member.pk,
+            "rental_form": form,
+        },
+    )
+
+
+@login_required(login_url=reverse_lazy("project:login"))
+@require_POST
+def update_rental_status(request, pk, action):
+    '''Transition Rental `pk` according to `action` when requested by an authorized `request.user`.'''
+    member = Member.objects.get(user=request.user)
+    rental = get_object_or_404(
+        Rental.objects.select_related("tool", "tool__owner", "borrower"), pk=pk
+    )
+
+    # Enforce role-based permissions: only owners manage fulfillment; only borrowers cancel.
+    if action in ("approve", "decline", "activate", "return") and rental.tool.owner != member:
+        return HttpResponseForbidden("Only the tool owner can perform this action.")
+    if action == "cancel" and rental.borrower != member:
+        return HttpResponseForbidden("Only the borrower can cancel this request.")
+
+    # Allowed (source_statuses, target_status) state transitions.
+    transitions = {
+        "approve": ((Rental.Status.PENDING,), Rental.Status.APPROVED),
+        "decline": ((Rental.Status.PENDING,), Rental.Status.CANCELLED),
+        "activate": ((Rental.Status.APPROVED,), Rental.Status.ACTIVE),
+        "return": ((Rental.Status.APPROVED, Rental.Status.ACTIVE), Rental.Status.RETURNED),
+        "cancel": ((Rental.Status.PENDING, Rental.Status.APPROVED), Rental.Status.CANCELLED),
+    }
+    if action not in transitions:
+        messages.error(request, "Unknown rental action.")
+        return redirect("project:dashboard")
+
+    allowed_from, next_status = transitions[action]
+    if rental.status not in allowed_from:
+        messages.error(request, f"Cannot {action} a rental with status {rental.status}.")
+        return redirect("project:dashboard")
+
+    # Re-check conflicts at approval time in case another pending request was approved first.
+    if action == "approve" and (
+        not rental.tool.is_available
+        or rental.tool.has_date_conflict(rental.start_date, rental.end_date, exclude_rental_pk=rental.pk)
+    ):
+        messages.error(request, "Cannot approve: tool is unavailable or dates conflict.")
+        return redirect("project:dashboard")
+
+    rental.status = next_status
+    rental.save()
+    messages.success(
+        request, f'Rental for "{rental.tool.name}" updated to {rental.get_status_display()}.'
+    )
+    return redirect("project:dashboard")
+
+
+@login_required(login_url=reverse_lazy("project:login"))
+def create_review(request, rental_pk):
+    '''Allow the borrower on returned Rental `rental_pk` to view or submit a Review via `request`.'''
+    member = Member.objects.get(user=request.user)
+    rental = get_object_or_404(
+        Rental.objects.select_related("tool", "tool__owner", "borrower"), pk=rental_pk
+    )
+
+    if rental.borrower != member:
+        return HttpResponseForbidden("Only the borrower on this rental can post a review.")
+    if rental.status != Rental.Status.RETURNED:
+        messages.error(request, "You can only review a rental after it has been returned.")
+        return redirect("project:dashboard")
+    if Review.objects.filter(rental=rental, reviewer=member).exists():
+        messages.info(request, "You have already reviewed this rental.")
+        return redirect("project:tool_detail", pk=rental.tool_id)
+
+    if request.method == "POST":
+        # Pre-bind rental and reviewer on instance so Review.clean() runs during form.is_valid().
+        form = CreateReviewForm(request.POST, instance=Review(rental=rental, reviewer=member))
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Thank you for reviewing this tool!")
+            return redirect("project:tool_detail", pk=rental.tool_id)
+    else:
+        form = CreateReviewForm()
+
+    return render(request, "project/review_form.html", {"form": form, "rental": rental})

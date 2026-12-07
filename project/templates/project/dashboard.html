@@ -1,0 +1,197 @@
+<!-- File: project/templates/project/dashboard.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Authenticated Member dashboard for managing owned tools, incoming requests, and borrowings. -->
+{% extends "project/base.html" %}
+
+{% block title %}My Dashboard — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ member.full_name }}'s Dashboard</h1>
+    <p class="subtitle">
+      {{ member.neighborhood|default:"Boston" }} ·
+      <a href="{% url 'project:member_detail' member.pk %}">Public Profile</a> ·
+      <a href="{% url 'project:member_update' %}">Edit Profile & Pin</a>
+    </p>
+  </div>
+  <a href="{% url 'project:tool_create' %}" class="btn btn-accent">+ List a New Tool</a>
+</div>
+
+<section class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">My Listed Tools</div>
+    <div class="stat-value">{{ my_tools|length }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pending Requests to Review</div>
+    <div class="stat-value">{{ pending_incoming_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Rental Earnings</div>
+    <div class="stat-value">${{ total_earnings|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Borrowing Spend</div>
+    <div class="stat-value">${{ total_spent|floatformat:2 }}</div>
+  </div>
+</section>
+
+<section class="card" style="margin-bottom:1.25rem;">
+  <h2 class="card-title">Incoming Rental Requests (As Owner)</h2>
+  {% if incoming_rentals %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Borrower</th>
+            <th>Dates</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in incoming_rentals %}
+            <tr>
+              <td><a href="{% url 'project:tool_detail' r.tool.pk %}">{{ r.tool.name }}</a></td>
+              <td><a href="{% url 'project:member_detail' r.borrower.pk %}">{{ r.borrower.full_name }}</a></td>
+              <td>{{ r.start_date }} → {{ r.end_date }} ({{ r.rental_days }}d)</td>
+              <td>${{ r.total_price|floatformat:2 }}</td>
+              <td><span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span></td>
+              <td>
+                <div class="inline-actions">
+                  {% if r.status == "pending" %}
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'approve' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'decline' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-danger btn-sm">Decline</button>
+                    </form>
+                  {% elif r.status == "approved" %}
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'activate' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-primary btn-sm">Mark Active</button>
+                    </form>
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'return' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-success btn-sm">Mark Returned</button>
+                    </form>
+                  {% elif r.status == "active" %}
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'return' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-success btn-sm">Mark Returned</button>
+                    </form>
+                  {% else %}
+                    <span class="tool-meta">—</span>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="tool-meta">No incoming rental requests yet.</p>
+  {% endif %}
+</section>
+
+<section class="card" style="margin-bottom:1.25rem;">
+  <h2 class="card-title">My Borrowings & Rentals (As Borrower)</h2>
+  {% if my_rentals %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Owner</th>
+            <th>Dates</th>
+            <th>Total</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in my_rentals %}
+            <tr>
+              <td><a href="{% url 'project:tool_detail' r.tool.pk %}">{{ r.tool.name }}</a></td>
+              <td><a href="{% url 'project:member_detail' r.tool.owner.pk %}">{{ r.tool.owner.full_name }}</a></td>
+              <td>{{ r.start_date }} → {{ r.end_date }} ({{ r.rental_days }}d)</td>
+              <td>${{ r.total_price|floatformat:2 }}</td>
+              <td><span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span></td>
+              <td>
+                <div class="inline-actions">
+                  {% if r.status == "pending" or r.status == "approved" %}
+                    <form method="post" action="{% url 'project:update_rental_status' r.pk 'cancel' %}">
+                      {% csrf_token %}
+                      <button type="submit" class="btn btn-secondary btn-sm">Cancel</button>
+                    </form>
+                  {% endif %}
+                  {% if r.status == "returned" %}
+                    {% if r.pk in reviewed_rental_ids %}
+                      <span class="badge badge-neutral">Reviewed</span>
+                    {% else %}
+                      <a href="{% url 'project:create_review' r.pk %}" class="btn btn-accent btn-sm">Leave Review</a>
+                    {% endif %}
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="tool-meta">You haven't requested any tools yet. <a href="{% url 'project:tool_list' %}">Browse available tools</a>.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2 class="card-title">My Listed Tools</h2>
+  {% if my_tools %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Category</th>
+            <th>Condition</th>
+            <th>Daily Rate</th>
+            <th>Availability</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in my_tools %}
+            <tr>
+              <td><a href="{% url 'project:tool_detail' t.pk %}">{{ t.name }}</a></td>
+              <td>{{ t.get_category_display }}</td>
+              <td>{{ t.get_condition_display }}</td>
+              <td>{% if t.is_free %}Free{% else %}${{ t.daily_rate }}/day{% endif %}</td>
+              <td>
+                {% if t.is_available %}
+                  <span class="badge badge-available">Available</span>
+                {% else %}
+                  <span class="badge badge-unavailable">Unavailable</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="inline-actions">
+                  <a href="{% url 'project:tool_update' t.pk %}" class="btn btn-secondary btn-sm">Edit</a>
+                  <a href="{% url 'project:tool_delete' t.pk %}" class="btn btn-danger btn-sm">Delete</a>
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="tool-meta">You haven't listed any tools yet. <a href="{% url 'project:tool_create' %}">List your first tool</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

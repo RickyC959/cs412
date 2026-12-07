@@ -1,42 +1,136 @@
 <!-- File: project/templates/project/tool_detail.html
      Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-     Description: Basic detail page for a single Tool. -->
+     Description: Tool detail page with booked dates, reviews, and rental request form. -->
 {% extends "project/base.html" %}
 
 {% block title %}{{ tool.name }} — NeighborTool Hub{% endblock %}
 
 {% block content %}
-<p><a href="{% url 'project:tool_list' %}">&larr; Back to All Tools</a></p>
-
-<div class="card">
-  <h1>{{ tool.name }}</h1>
-  <p>{{ tool.get_category_display }} · {{ tool.get_condition_display }}</p>
-  <p>
-    {% if tool.is_free %}
-      <strong>Free to borrow</strong>
-    {% else %}
-      <strong>${{ tool.daily_rate }} / day</strong>
+<div class="page-header">
+  <div>
+    <h1>{{ tool.name }}</h1>
+    <p class="subtitle">
+      {{ tool.get_category_display }} · {{ tool.get_condition_display }} ·
+      Offered by <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
+      {% if tool.owner.neighborhood %} in {{ tool.owner.neighborhood }}{% endif %}
+    </p>
+  </div>
+  <div class="inline-actions">
+    <a href="{% url 'project:tool_list' %}" class="btn btn-secondary">Back to Tools</a>
+    {% if is_owner %}
+      <a href="{% url 'project:tool_update' tool.pk %}" class="btn btn-primary">Edit Tool</a>
+      <a href="{% url 'project:tool_delete' tool.pk %}" class="btn btn-danger">Delete</a>
     {% endif %}
-    · {% if tool.is_available %}Available{% else %}Unavailable{% endif %}
-  </p>
-  <p>
-    Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
-    {% if tool.owner.neighborhood %} ({{ tool.owner.neighborhood }}){% endif %}
-  </p>
-  <p>{{ tool.description|default:"No description provided." }}</p>
+  </div>
+</div>
 
-  <h2>Reviews ({{ reviews|length }})</h2>
-  {% for review in reviews %}
-    <div class="review-item">
-      <strong>{{ review.rating }}/5</strong> by
-      <a href="{% url 'project:member_detail' review.reviewer.pk %}">{{ review.reviewer.full_name }}</a>
-      ({{ review.date_posted }})
-      {% if review.comment %}
-        <p>{{ review.comment }}</p>
+<div class="two-col">
+  <div class="card">
+    {% if tool.image %}
+      <img class="detail-image" src="{{ tool.image.url }}" alt="{{ tool.name }}" />
+    {% endif %}
+
+    <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.85rem;">
+      {% if tool.is_free %}
+        <span class="badge badge-free">Free to Borrow</span>
+      {% else %}
+        <span class="badge badge-neutral">${{ tool.daily_rate }} / day</span>
+      {% endif %}
+      {% if tool.is_available %}
+        <span class="badge badge-available">Available</span>
+      {% else %}
+        <span class="badge badge-unavailable">Currently Unavailable</span>
+      {% endif %}
+      {% if avg_rating %}
+        <span class="badge badge-neutral">Rating: {{ avg_rating|floatformat:1 }}/5 ({{ reviews|length }})</span>
       {% endif %}
     </div>
-  {% empty %}
-    <p>No reviews yet.</p>
-  {% endfor %}
+
+    <h2 class="card-title">Description</h2>
+    <p>{{ tool.description|default:"No description provided."|linebreaksbr }}</p>
+
+    <h2 class="card-title" style="margin-top:1.25rem;">Pickup Neighborhood</h2>
+    <p class="tool-meta" style="margin-bottom:0.5rem;">
+      Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
+      {% if tool.owner.neighborhood %} · {{ tool.owner.neighborhood }}{% endif %}
+    </p>
+
+    <h2 class="card-title" style="margin-top:1.5rem;">Reviews ({{ reviews|length }})</h2>
+    {% if reviews %}
+      {% for review in reviews %}
+        <div class="review-item">
+          <strong>{{ review.rating }}/5</strong> by
+          <a href="{% url 'project:member_detail' review.reviewer.pk %}">{{ review.reviewer.full_name }}</a>
+          <span class="tool-meta"> · {{ review.date_posted }}</span>
+          {% if review.comment %}
+            <p style="margin:0.35rem 0 0;">{{ review.comment }}</p>
+          {% endif %}
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="tool-meta">No reviews yet. Reviews can be posted after a rental is returned.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Borrow or Rent This Tool</h2>
+    {% if is_owner %}
+      <p class="tool-meta">You own this tool listing. Manage incoming requests on your <a href="{% url 'project:dashboard' %}">Dashboard</a>.</p>
+    {% elif not user.is_authenticated %}
+      <p>Please <a href="{% url 'project:login' %}?next={{ request.path }}">log in</a> or <a href="{% url 'project:signup' %}">sign up</a> to request dates for this tool.</p>
+    {% elif not tool.is_available %}
+      <p class="tool-meta">This tool is currently marked unavailable by its owner.</p>
+    {% elif rental_form %}
+      <form method="post" action="{% url 'project:create_rental' tool.pk %}" class="form-stack">
+        {% csrf_token %}
+        {{ rental_form.non_field_errors }}
+        {{ rental_form.as_p }}
+        <div class="price-preview" id="price-preview" data-rate="{{ tool.daily_rate }}">
+          Select start and end dates to preview total price (same-day counts as 1 day).
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;">Submit Rental Request</button>
+      </form>
+    {% endif %}
+
+    <h3 class="card-title" style="margin-top:1.4rem;">Currently Booked Dates</h3>
+    {% if booked_rentals %}
+      <ul style="padding-left:1.1rem;margin:0;">
+        {% for r in booked_rentals %}
+          <li>{{ r.start_date }} to {{ r.end_date }} ({{ r.get_status_display }})</li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="tool-meta">No upcoming or active bookings right now.</p>
+    {% endif %}
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const startInput = document.getElementById("id_start_date");
+    const endInput = document.getElementById("id_end_date");
+    const previewEl = document.getElementById("price-preview");
+    if (startInput && endInput && previewEl) {
+      const rate = Number(previewEl.dataset.rate || 0);
+      function updatePreview() {
+        if (!startInput.value || !endInput.value) return;
+        const start = new Date(startInput.value + "T00:00:00");
+        const end = new Date(endInput.value + "T00:00:00");
+        // Add 1 to convert date difference (ms / ms_per_day) into an inclusive day count.
+        const diffDays = Math.round((end - start) / 86400000) + 1;
+        if (diffDays <= 0) {
+          previewEl.textContent = "End date must be on or after start date.";
+        } else if (rate === 0) {
+          previewEl.textContent = diffDays + " day(s) — Free to borrow ($0.00).";
+        } else {
+          previewEl.textContent = diffDays + " day(s) × $" + rate + "/day = $" + (diffDays * rate).toFixed(2);
+        }
+      }
+      startInput.addEventListener("change", updatePreview);
+      endInput.addEventListener("change", updatePreview);
+    }
+  })();
+</script>
 {% endblock %}

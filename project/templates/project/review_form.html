@@ -1,0 +1,27 @@
+<!-- File: project/templates/project/review_form.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Form for leaving a review on a returned tool rental. -->
+{% extends "project/base.html" %}
+
+{% block title %}Review {{ rental.tool.name }} — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Review "{{ rental.tool.name }}"</h1>
+    <p class="subtitle">
+      Owner: {{ rental.tool.owner.full_name }} · Borrowed {{ rental.start_date }} to {{ rental.end_date }}
+    </p>
+  </div>
+  <a href="{% url 'project:dashboard' %}" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+<div class="card" style="max-width:600px;">
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-accent">Post Review</button>
+  </form>
+</div>
+{% endblock %}
