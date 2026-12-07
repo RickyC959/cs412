@@ -1,0 +1,144 @@
+<!-- File: project/templates/project/top_tools_report.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Meaningful analytics report showing top-rated and most-rented tools across Boston neighborhoods. -->
+{% extends "project/base.html" %}
+
+{% block title %}Top-Rated & Most-Rented Tools Report — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Top-Rated &amp; Most-Rented Tools Report</h1>
+    <p class="subtitle">Community tool performance, ratings, and rental volume aggregated via Django ORM.</p>
+  </div>
+  <a href="{% url 'project:tool_list' %}" class="btn btn-secondary">Back to Tools</a>
+</div>
+
+<section class="filter-panel">
+  <form method="get" action="{% url 'project:top_tools_report' %}">
+    <div class="filter-grid">
+      <div class="filter-field">
+        <label for="id_rep_cat">Category</label>
+        <select id="id_rep_cat" name="category">
+          <option value="">All categories</option>
+          {% for value, label in categories %}
+            <option value="{{ value }}" {% if selected_category == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-field">
+        <label for="id_rep_neigh">Neighborhood</label>
+        <select id="id_rep_neigh" name="neighborhood">
+          <option value="">All neighborhoods</option>
+          {% for n in neighborhoods %}
+            <option value="{{ n }}" {% if selected_neighborhood|lower == n|lower %}selected{% endif %}>{{ n }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Filter Report</button>
+        <a href="{% url 'project:top_tools_report' %}" class="btn btn-secondary">Reset</a>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Listed Tools</div>
+    <div class="stat-value">{{ summary.total_tools }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Free-to-Borrow Tools</div>
+    <div class="stat-value">{{ summary.free_tools }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Average Daily Rate</div>
+    <div class="stat-value">${{ summary.avg_daily_rate|floatformat:2 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Confirmed Rentals</div>
+    <div class="stat-value">{{ summary.total_rentals }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total Rental Value</div>
+    <div class="stat-value">${{ summary.total_value|floatformat:2 }}</div>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Top-Rated Tools</h2>
+    {% if top_rated_tools %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Tool</th>
+              <th>Neighborhood</th>
+              <th>Avg Rating</th>
+              <th>Reviews</th>
+              <th>Rate</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in top_rated_tools %}
+              <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>
+                  <a href="{% url 'project:tool_detail' t.pk %}"><strong>{{ t.name }}</strong></a>
+                  <div class="tool-meta">{{ t.get_category_display }}</div>
+                </td>
+                <td>{{ t.owner.neighborhood|default:"Boston" }}</td>
+                <td><strong>{{ t.avg_rating|floatformat:2 }}/5</strong></td>
+                <td>{{ t.review_count }}</td>
+                <td>{% if t.is_free %}Free{% else %}${{ t.daily_rate }}/day{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="tool-meta">No reviewed tools match the selected filters yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Most-Rented Tools</h2>
+    {% if most_rented_tools %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Tool</th>
+              <th>Owner</th>
+              <th>Rentals</th>
+              <th>Completed</th>
+              <th>Revenue</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in most_rented_tools %}
+              <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>
+                  <a href="{% url 'project:tool_detail' t.pk %}"><strong>{{ t.name }}</strong></a>
+                  <div class="tool-meta">{{ t.owner.neighborhood|default:"Boston" }}</div>
+                </td>
+                <td><a href="{% url 'project:member_detail' t.owner.pk %}">{{ t.owner.full_name }}</a></td>
+                <td><strong>{{ t.rental_count }}</strong></td>
+                <td>{{ t.completed_count }}</td>
+                <td>${{ t.revenue|default:0|floatformat:2 }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="tool-meta">No rental activity matches the selected filters yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

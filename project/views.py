@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Avg, Count, Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -27,15 +27,69 @@ from .models import Member, Rental, Review, Tool
 
 
 class ToolListView(ListView):
-    '''Display a list of all tools in the database.'''
+    '''Public browse and search list of tools with attribute and neighborhood filters.'''
 
     model = Tool
     template_name = "project/tool_list.html"
     context_object_name = "tools"
 
     def get_queryset(self):
-        '''Return all Tool records for `self` ordered by availability and name.'''
-        return Tool.objects.select_related("owner").order_by("-is_available", "name")
+        '''Filter Tool records for `self` using optional GET query parameters.'''
+        # Use distinct=True on review_total so multiple rentals do not inflate review counts.
+        qs = Tool.objects.select_related("owner").annotate(
+            avg_rating=Avg("rentals__reviews__rating"),
+            review_total=Count("rentals__reviews", distinct=True),
+        ).order_by("-is_available", "name")
+
+        q = self.request.GET.get("q", "").strip()
+        category = self.request.GET.get("category", "").strip()
+        condition = self.request.GET.get("condition", "").strip()
+        max_rate = self.request.GET.get("max_rate", "").strip()
+        neighborhood = self.request.GET.get("neighborhood", "").strip()
+
+        if q:
+            qs = qs.filter(
+                Q(name__icontains=q)
+                | Q(description__icontains=q)
+                | Q(owner__neighborhood__icontains=q)
+                | Q(owner__first_name__icontains=q)
+                | Q(owner__last_name__icontains=q)
+            )
+        if category:
+            qs = qs.filter(category=category)
+        if condition:
+            qs = qs.filter(condition=condition)
+        if max_rate.isdigit():
+            qs = qs.filter(daily_rate__lte=int(max_rate))
+        if self.request.GET.get("free_only"):
+            qs = qs.filter(daily_rate=0)
+        if neighborhood:
+            qs = qs.filter(owner__neighborhood__iexact=neighborhood)
+        if self.request.GET.get("available_only"):
+            qs = qs.filter(is_available=True)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        '''Add filter dropdown options and retained GET filter values to `**kwargs`.'''
+        context = super().get_context_data(**kwargs)
+        context["categories"] = Tool.Category.choices
+        context["conditions"] = Tool.Condition.choices
+        context["neighborhoods"] = list(
+            Member.objects.exclude(neighborhood="")
+            .values_list("neighborhood", flat=True)
+            .distinct()
+            .order_by("neighborhood")
+        )
+        context["filters"] = {
+            "q": self.request.GET.get("q", ""),
+            "category": self.request.GET.get("category", ""),
+            "condition": self.request.GET.get("condition", ""),
+            "max_rate": self.request.GET.get("max_rate", ""),
+            "free_only": bool(self.request.GET.get("free_only")),
+            "neighborhood": self.request.GET.get("neighborhood", ""),
+            "available_only": bool(self.request.GET.get("available_only")),
+        }
+        return context
 
 
 class ToolDetailView(DetailView):
@@ -397,3 +451,82 @@ def create_review(request, rental_pk):
         form = CreateReviewForm()
 
     return render(request, "project/review_form.html", {"form": form, "rental": rental})
+
+
+class TopToolsReportView(TemplateView):
+    '''Analytics report showing top-rated and most-rented tools via Django ORM aggregations.'''
+
+    template_name = "project/top_tools_report.html"
+
+    def get_context_data(self, **kwargs):
+        '''Compute summary metrics, top-rated tools, and most-rented tools into `**kwargs`.'''
+        context = super().get_context_data(**kwargs)
+        category = self.request.GET.get("category", "").strip()
+        neighborhood = self.request.GET.get("neighborhood", "").strip()
+
+        base_qs = Tool.objects.select_related("owner")
+        if category:
+            base_qs = base_qs.filter(category=category)
+        if neighborhood:
+            base_qs = base_qs.filter(owner__neighborhood__iexact=neighborhood)
+
+        confirmed = [Rental.Status.APPROVED, Rental.Status.ACTIVE, Rental.Status.RETURNED]
+        # Use distinct=True on Count aggregations so joining rentals and reviews does not double-count.
+        annotated = base_qs.annotate(
+            avg_rating=Avg("rentals__reviews__rating"),
+            review_count=Count("rentals__reviews", distinct=True),
+            rental_count=Count(
+                "rentals",
+                filter=~Q(rentals__status=Rental.Status.CANCELLED),
+                distinct=True,
+            ),
+            completed_count=Count(
+                "rentals",
+                filter=Q(rentals__status=Rental.Status.RETURNED),
+                distinct=True,
+            ),
+            revenue=Sum(
+                "rentals__total_price",
+                filter=Q(rentals__status__in=confirmed),
+            ),
+        )
+
+        summary_tools = base_qs.aggregate(
+            total_tools=Count("id", distinct=True),
+            free_tools=Count("id", filter=Q(daily_rate=0), distinct=True),
+            avg_daily_rate=Avg("daily_rate"),
+        )
+        summary_rentals = Rental.objects.filter(
+            tool__in=base_qs, status__in=confirmed
+        ).aggregate(
+            total_rentals=Count("id"),
+            total_value=Sum("total_price"),
+        )
+
+        context.update(
+            {
+                "top_rated_tools": annotated.filter(review_count__gt=0).order_by(
+                    "-avg_rating", "-review_count", "name"
+                )[:10],
+                "most_rented_tools": annotated.filter(rental_count__gt=0).order_by(
+                    "-rental_count", "-revenue", "name"
+                )[:10],
+                "summary": {
+                    "total_tools": summary_tools["total_tools"] or 0,
+                    "free_tools": summary_tools["free_tools"] or 0,
+                    "avg_daily_rate": summary_tools["avg_daily_rate"] or 0.0,
+                    "total_rentals": summary_rentals["total_rentals"] or 0,
+                    "total_value": summary_rentals["total_value"] or 0.0,
+                },
+                "categories": Tool.Category.choices,
+                "neighborhoods": list(
+                    Member.objects.exclude(neighborhood="")
+                    .values_list("neighborhood", flat=True)
+                    .distinct()
+                    .order_by("neighborhood")
+                ),
+                "selected_category": category,
+                "selected_neighborhood": neighborhood,
+            }
+        )
+        return context

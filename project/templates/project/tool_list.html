@@ -1,34 +1,136 @@
 <!-- File: project/templates/project/tool_list.html
      Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-     Description: Basic list of tools in NeighborTool Hub. -->
+     Description: Filterable browse page of neighborhood tools. -->
 {% extends "project/base.html" %}
 
-{% block title %}All Tools — NeighborTool Hub{% endblock %}
+{% block title %}Browse Neighborhood Tools — NeighborTool Hub{% endblock %}
 
 {% block content %}
-<h1>Available &amp; Listed Tools</h1>
-<p class="subtitle">Showing {{ tools|length }} tool{{ tools|length|pluralize }}</p>
-
-<div class="tool-grid">
-  {% for tool in tools %}
-    <article class="card">
-      <h2><a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a></h2>
-      <p>{{ tool.get_category_display }} · {{ tool.get_condition_display }}</p>
-      <p>
-        {% if tool.is_free %}
-          Free to borrow
-        {% else %}
-          ${{ tool.daily_rate }} / day
-        {% endif %}
-      </p>
-      <p>
-        Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
-        {% if tool.owner.neighborhood %} ({{ tool.owner.neighborhood }}){% endif %}
-      </p>
-      <p>Status: {% if tool.is_available %}Available{% else %}Unavailable{% endif %}</p>
-    </article>
-  {% empty %}
-    <p>No tools in the database yet.</p>
-  {% endfor %}
+<div class="page-header">
+  <div>
+    <h1>Boston Neighborhood Tools</h1>
+    <p class="subtitle">Browse neighbors offering tools to borrow for free or rent by the day.</p>
+  </div>
+  {% if user.is_authenticated %}
+    <a href="{% url 'project:tool_create' %}" class="btn btn-accent">+ Offer a Tool</a>
+  {% else %}
+    <a href="{% url 'project:signup' %}" class="btn btn-accent">Join to Borrow or List</a>
+  {% endif %}
 </div>
+
+<section class="filter-panel">
+  <form method="get" action="{% url 'project:tool_list' %}">
+    <div class="filter-grid">
+      <div class="filter-field">
+        <label for="id_q">Keyword Search</label>
+        <input type="text" id="id_q" name="q" value="{{ filters.q }}" placeholder="Drill, ladder, Allston..." />
+      </div>
+
+      <div class="filter-field">
+        <label for="id_neighborhood">Neighborhood</label>
+        <select id="id_neighborhood" name="neighborhood">
+          <option value="">All neighborhoods</option>
+          {% for n in neighborhoods %}
+            <option value="{{ n }}" {% if filters.neighborhood|lower == n|lower %}selected{% endif %}>{{ n }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label for="id_category">Category</label>
+        <select id="id_category" name="category">
+          <option value="">All categories</option>
+          {% for value, label in categories %}
+            <option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label for="id_condition">Condition</label>
+        <select id="id_condition" name="condition">
+          <option value="">Any condition</option>
+          {% for value, label in conditions %}
+            <option value="{{ value }}" {% if filters.condition == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="filter-field">
+        <label for="id_max_rate">Max Daily Rate ($)</label>
+        <input type="number" id="id_max_rate" name="max_rate" min="0" value="{{ filters.max_rate }}" placeholder="e.g. 20" />
+      </div>
+
+      <div class="filter-checks">
+        <label>
+          <input type="checkbox" name="free_only" {% if filters.free_only %}checked{% endif %} />
+          Free to borrow
+        </label>
+        <label>
+          <input type="checkbox" name="available_only" {% if filters.available_only %}checked{% endif %} />
+          Available only
+        </label>
+      </div>
+
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-primary">Apply Filters</button>
+        <a href="{% url 'project:tool_list' %}" class="btn btn-secondary">Reset</a>
+      </div>
+    </div>
+  </form>
+</section>
+
+<div class="results-meta">
+  <span>Showing <strong>{{ tools|length }}</strong> tool{{ tools|length|pluralize }}</span>
+</div>
+
+{% if tools %}
+  <div class="tool-grid">
+    {% for tool in tools %}
+      <article class="tool-card">
+        {% if tool.image %}
+          <img class="tool-card-img" src="{{ tool.image.url }}" alt="{{ tool.name }}" />
+        {% else %}
+          <div class="tool-card-img">{{ tool.get_category_display }}</div>
+        {% endif %}
+        <div class="tool-card-body">
+          <div class="tool-card-top">
+            <h2 class="tool-card-title">
+              <a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a>
+            </h2>
+            {% if tool.is_free %}
+              <span class="badge badge-free">Free</span>
+            {% else %}
+              <span class="tool-price">${{ tool.daily_rate }}/day</span>
+            {% endif %}
+          </div>
+          <div class="tool-meta">
+            {{ tool.get_category_display }} · {{ tool.get_condition_display }}
+          </div>
+          <div class="tool-meta">
+            Owner: <a href="{% url 'project:member_detail' tool.owner.pk %}">{{ tool.owner.full_name }}</a>
+            {% if tool.owner.neighborhood %} · {{ tool.owner.neighborhood }}{% endif %}
+          </div>
+          {% if tool.avg_rating %}
+            <div class="tool-meta">
+              Rating: <strong>{{ tool.avg_rating|floatformat:1 }}/5</strong> ({{ tool.review_total }} review{{ tool.review_total|pluralize }})
+            </div>
+          {% endif %}
+          <div class="tool-card-footer">
+            {% if tool.is_available %}
+              <span class="badge badge-available">Available</span>
+            {% else %}
+              <span class="badge badge-unavailable">Unavailable</span>
+            {% endif %}
+            <a href="{% url 'project:tool_detail' tool.pk %}" class="btn btn-secondary btn-sm">View Details</a>
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card">
+    <p>No tools matched your filters. Try clearing one or more filters to see more Boston listings.</p>
+  </div>
+{% endif %}
 {% endblock %}

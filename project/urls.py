@@ -22,6 +22,7 @@ urlpatterns = [
     path("profile/edit/", views.UpdateMemberView.as_view(), name="member_update"),
     path("members/<int:pk>/", views.MemberDetailView.as_view(), name="member_detail"),
     path("dashboard/", views.DashboardView.as_view(), name="dashboard"),
+    path("reports/top-tools/", views.TopToolsReportView.as_view(), name="top_tools_report"),
     path("signup/", views.CreateMemberView.as_view(), name="signup"),
     path("create_profile/", views.CreateMemberView.as_view(), name="create_profile"),
     path("login/", auth_views.LoginView.as_view(template_name="project/login.html"), name="login"),
