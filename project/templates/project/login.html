@@ -1,0 +1,28 @@
+<!-- File: project/templates/project/login.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Login page for NeighborTool Hub modeled on mini_insta/login.html. -->
+{% extends "project/base.html" %}
+
+{% block title %}Login — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:460px;margin:1.5rem auto;">
+  <h1 class="card-title" style="font-size:1.4rem;">Login to your account</h1>
+  <form method="post" action="{% url 'project:login' %}" class="form-stack">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {{ form.as_p }}
+    {% if next %}
+      <input type="hidden" name="next" value="{{ next }}" />
+    {% else %}
+      <input type="hidden" name="next" value="{% url 'project:my_profile' %}" />
+    {% endif %}
+    <button type="submit" class="btn btn-primary" style="width:100%;">Login</button>
+  </form>
+  <hr style="border:none;border-top:1px solid var(--border);margin:1.1rem 0;" />
+  <p class="tool-meta" style="margin:0;">
+    Don't have an account?
+    <a class="btn btn-primary btn-sm" href="{% url 'project:create_profile' %}" style="margin-left:0.4rem;">Register Here</a>
+  </p>
+</div>
+{% endblock %}

@@ -1,28 +1,79 @@
 <!-- File: project/templates/project/member_detail.html
      Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-     Description: Basic detail page for a Member and their listed tools. -->
+     Description: Public Member profile page showing neighborhood info, offered tools, and reviews. -->
 {% extends "project/base.html" %}
 
 {% block title %}{{ member.full_name }} — NeighborTool Hub{% endblock %}
 
 {% block content %}
-<p><a href="{% url 'project:tool_list' %}">&larr; Back to All Tools</a></p>
+<div class="page-header">
+  <div>
+    <h1>{{ member.full_name }}</h1>
+    <p class="subtitle">
+      Neighborhood: {{ member.neighborhood|default:"Boston" }} · Joined {{ member.date_joined }}
+      {% if member.average_rating %}
+        · Owner Rating: <strong>{{ member.average_rating|floatformat:1 }}/5</strong>
+      {% endif %}
+    </p>
+  </div>
+  {% if is_self %}
+    <a href="{% url 'project:member_update' %}" class="btn btn-primary">Edit My Profile</a>
+  {% endif %}
+</div>
 
 <div class="card">
-  <h1>{{ member.full_name }}</h1>
-  <p>Neighborhood: {{ member.neighborhood|default:"Boston" }}</p>
-  <p>Joined: {{ member.date_joined }}</p>
+  {% if member.profile_image_url %}
+    <img class="detail-image" src="{{ member.profile_image_url }}" alt="{{ member.full_name }}" style="max-height:200px;max-width:260px;" />
+  {% endif %}
 
-  <h2>Tools Offered ({{ tools|length }})</h2>
-  <ul>
-    {% for tool in tools %}
-      <li>
-        <a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a>
-        — {% if tool.is_free %}Free{% else %}${{ tool.daily_rate }}/day{% endif %}
-      </li>
-    {% empty %}
-      <li>No tools listed yet.</li>
+  <h2 class="card-title">Tools Offered by {{ member.full_name }} ({{ tools|length }})</h2>
+  {% if tools %}
+    <div class="tool-grid">
+      {% for tool in tools %}
+        <article class="tool-card">
+          <div class="tool-card-body">
+            <div class="tool-card-top">
+              <h3 class="tool-card-title">
+                <a href="{% url 'project:tool_detail' tool.pk %}">{{ tool.name }}</a>
+              </h3>
+              {% if tool.is_free %}
+                <span class="badge badge-free">Free</span>
+              {% else %}
+                <span class="tool-price">${{ tool.daily_rate }}/day</span>
+              {% endif %}
+            </div>
+            <div class="tool-meta">{{ tool.get_category_display }} · {{ tool.get_condition_display }}</div>
+            <div class="tool-card-footer">
+              {% if tool.is_available %}
+                <span class="badge badge-available">Available</span>
+              {% else %}
+                <span class="badge badge-unavailable">Unavailable</span>
+              {% endif %}
+              <a href="{% url 'project:tool_detail' tool.pk %}" class="btn btn-secondary btn-sm">View</a>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="tool-meta">This member has not listed any tools yet.</p>
+  {% endif %}
+
+  <h2 class="card-title" style="margin-top:1.5rem;">Reviews on Tools Owned ({{ reviews_received|length }})</h2>
+  {% if reviews_received %}
+    {% for review in reviews_received %}
+      <div class="review-item">
+        <strong>{{ review.rating }}/5</strong> on
+        <a href="{% url 'project:tool_detail' review.rental.tool.pk %}">{{ review.rental.tool.name }}</a>
+        by {{ review.reviewer.full_name }}
+        <span class="tool-meta"> · {{ review.date_posted }}</span>
+        {% if review.comment %}
+          <p style="margin:0.35rem 0 0;">{{ review.comment }}</p>
+        {% endif %}
+      </div>
     {% endfor %}
-  </ul>
+  {% else %}
+    <p class="tool-meta">No reviews received yet.</p>
+  {% endif %}
 </div>
 {% endblock %}

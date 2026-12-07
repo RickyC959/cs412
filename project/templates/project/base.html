@@ -1,27 +1,52 @@
 <!-- File: project/templates/project/base.html
      Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
-     Description: Basic base template for NeighborTool Hub. -->
+     Description: Base layout template for NeighborTool Hub modeled on mini_insta. -->
 {% load static %}
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}NeighborTool Hub{% endblock %}</title>
+    <title>
+      {% block title %}NeighborTool Hub — Boston Tool Sharing{% endblock %}
+    </title>
     <link rel="stylesheet" href="{% static 'project.css' %}" />
+    {% block extra_head %}{% endblock %}
   </head>
   <body>
     <header class="site-header">
       <div class="nav-inner">
         <a class="brand" href="{% url 'project:tool_list' %}">NeighborTool Hub</a>
+
         <nav class="nav-links">
-          <a href="{% url 'project:tool_list' %}">All Tools</a>
+          <a href="{% url 'project:tool_list' %}">Browse Tools</a>
+          {% if request.user.is_authenticated %}
+            <a href="{% url 'project:my_profile' %}">My Profile</a>
+            <a href="{% url 'project:tool_create' %}" class="btn btn-primary btn-sm">+ List Tool</a>
+            <span class="nav-auth-status">Logged in: <strong>{{ request.user }}</strong></span>
+            <form method="post" action="{% url 'project:logout' %}" style="display: inline; margin: 0">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-secondary btn-sm">Log Out</button>
+            </form>
+          {% else %}
+            <span class="nav-auth-status">Not logged in</span>
+            <a href="{% url 'project:login' %}" class="btn btn-secondary btn-sm">Login</a>
+            <a href="{% url 'project:create_profile' %}" class="btn btn-primary btn-sm">Create Profile</a>
+          {% endif %}
         </nav>
       </div>
     </header>
 
     <main class="container">
+      {% if messages %}
+        <div class="messages">
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
       {% block content %}{% endblock %}
     </main>
+    {% block extra_js %}{% endblock %}
   </body>
 </html>

@@ -1,0 +1,22 @@
+<!-- File: project/templates/project/logged_out.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Logout confirmation page modeled on mini_insta/logged_out.html. -->
+{% extends "project/base.html" %}
+
+{% block title %}Logged Out — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:480px;margin:1.5rem auto;">
+  <h1 class="card-title" style="font-size:1.35rem;">You have successfully logged out</h1>
+  <p class="tool-meta">Click below to log back in or continue browsing Boston tools.</p>
+  <div class="inline-actions" style="margin-top:1rem;">
+    <a href="{% url 'project:login' %}" class="btn btn-secondary">Login</a>
+    <a href="{% url 'project:tool_list' %}" class="btn btn-primary">Browse Tools</a>
+  </div>
+  <hr style="border:none;border-top:1px solid var(--border);margin:1.1rem 0;" />
+  <p class="tool-meta" style="margin:0;">
+    Want to make a new account?
+    <a class="btn btn-primary btn-sm" href="{% url 'project:create_profile' %}" style="margin-left:0.4rem;">Register Here</a>
+  </p>
+</div>
+{% endblock %}

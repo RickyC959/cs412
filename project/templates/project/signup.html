@@ -1,0 +1,30 @@
+<!-- File: project/templates/project/signup.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Account registration page creating both User and Member. -->
+{% extends "project/base.html" %}
+
+{% block title %}Sign Up — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Join NeighborTool Hub</h1>
+    <p class="subtitle">Create your account to offer or borrow tools in your neighborhood.</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:620px;">
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    <h2 class="card-title">Account Credentials</h2>
+    {{ user_form.non_field_errors }}
+    {{ user_form.as_p }}
+
+    <h2 class="card-title" style="margin-top:1.25rem;">Neighbor Profile</h2>
+    {{ form.non_field_errors }}
+    {{ form.as_p }}
+
+    <button type="submit" class="btn btn-accent" style="width:100%;">Create Account</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+<!-- File: project/templates/project/tool_confirm_delete.html
+     Author: Ricky Cui (rcui1@bu.edu), 12/3/2026
+     Description: Confirmation page for deleting a Tool listing. -->
+{% extends "project/base.html" %}
+
+{% block title %}Delete {{ object.name }} — NeighborTool Hub{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px;">
+  <h1 class="card-title" style="font-size:1.35rem;">Delete "{{ object.name }}"?</h1>
+  <p>This will permanently remove the tool listing and any rental/review records linked to it.</p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="inline-actions">
+      <button type="submit" class="btn btn-danger">Yes, Delete Tool</button>
+      <a href="{% url 'project:tool_detail' object.pk %}" class="btn btn-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
