@@ -12,7 +12,7 @@
     <p class="subtitle">
       {{ member.neighborhood|default:"Boston" }} ·
       <a href="{% url 'project:member_detail' member.pk %}">Public Profile</a> ·
-      <a href="{% url 'project:member_update' %}">Edit Profile & Pin</a>
+      <a href="{% url 'project:member_update' %}">Edit Profile</a>
     </p>
   </div>
   <a href="{% url 'project:tool_create' %}" class="btn btn-accent">+ List a New Tool</a>
